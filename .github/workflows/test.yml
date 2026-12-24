@@ -1,0 +1,47 @@
+﻿name: test
+
+on: [push, pull_request, workflow_dispatch]
+
+permissions:
+  contents: read
+
+jobs:
+  meta:
+    runs-on: windows-latest
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Validate README tables against the repositories
+        shell: pwsh
+        run: |
+          $ErrorActionPreference = 'Stop'
+          $readme = Get-Content README.md -Raw
+          $failed = 0
+          foreach ($repo in @('IWICImaging', 'D2DEx', 'DWriteEx', 'GfxEx')) {
+          $pattern = '\|\s*\[' + $repo + '\]\(https://github\.com/Numeric3/' + $repo + '\)\s*\|[^|]*\|\s*([0-9]+\.[0-9]+\.[0-9]+)\s*\|\s*([0-9]+)\s*\|'
+          $m = [regex]::Match($readme, $pattern)
+          if (-not $m.Success) {
+          Write-Host "FAIL $repo : row not found in the family table"
+          $failed++
+          continue
+          }
+          $docVer = $m.Groups[1].Value
+          $docCount = [int]$m.Groups[2].Value
+          $url = "https://raw.githubusercontent.com/Numeric3/$repo/main/$repo.au3"
+          $src = (Invoke-WebRequest -Uri $url -UseBasicParsing).Content
+          $vm = [regex]::Match($src, '(?m)^; Version[^:]*:\s*([0-9]+\.[0-9]+\.[0-9]+)')
+          if (-not $vm.Success) {
+          Write-Host "FAIL $repo : version not found"
+          $failed++
+          continue
+          }
+          $ver = $vm.Groups[1].Value
+          $count = ([regex]::Matches($src, '(?m)^Func _[A-Z][A-Za-z0-9_]*\(')).Count
+          if (($ver -eq $docVer) -and ($count -eq $docCount)) {
+          Write-Host "PASS $repo : version $ver, $count public functions"
+          } else {
+          Write-Host "FAIL $repo : README says $docVer / $docCount, source has $ver / $count"
+          $failed++
+          }
+          }
+          if ($failed -gt 0) { exit 1 }
