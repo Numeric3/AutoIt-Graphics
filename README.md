@@ -13,18 +13,20 @@ repository and stays autonomous.
 
 | Repository | Role | Version | Public functions | Depends on |
 | --- | --- | --- | --- | --- |
-| [IWICImaging](https://github.com/Numeric3/IWICImaging) | Images: decode, encode, transform, pixels, metadata | 0.6.0 | 45 | nothing |
-| [D2DEx](https://github.com/Numeric3/D2DEx) | Drawing: factories, HWND/DC targets, brushes (solid and linear gradient), geometry, bitmaps, layers, matrices | 1.0.0 | 57 | nothing |
-| [DWriteEx](https://github.com/Numeric3/DWriteEx) | Text: font collection, text formats, layouts, metrics | 1.0.0 | 16 | nothing |
-| [GfxEx](https://github.com/Numeric3/GfxEx) | Facade: canvases, shapes, text, images, save, in a few calls | 1.0.0 | 25 | pins the three in `lib\` |
+| [IWICImaging](https://github.com/Numeric3/IWICImaging) | Images: decode, encode, transform, pixels, metadata, installed components | 0.7.0 | 47 | nothing |
+| [D2DEx](https://github.com/Numeric3/D2DEx) | Drawing: factories, HWND/DC targets, brushes (solid, linear and radial gradients), geometry, bitmaps (memory and WIC), text layouts, layers, matrices | 1.1.0 | 60 | nothing |
+| [DWriteEx](https://github.com/Numeric3/DWriteEx) | Text: font collection and family names, text formats, layouts, metrics | 1.1.0 | 17 | nothing |
+| [GfxEx](https://github.com/Numeric3/GfxEx) | Facade: canvases, shapes, text, images, save, in a few calls | 1.1.0 | 25 | pins the three in `lib\` |
 
     IWICImaging (images)   D2DEx (drawing)   DWriteEx (text)
                   \              |              /
                         GfxEx (simple facade)
 
 - The three families **never include each other**. They exchange opaque pointers at the
-  call site: `_WIC_ExportPixels` gives premultiplied pixels to `_D2X_RT_CreateBitmapFromMemory`,
-  `_DW_Ptr` gives a raw `IDWriteTextFormat *` to `_D2X_RT_DrawText`.
+  call site: `_WIC_Ptr` gives a raw `IWICBitmapSource *` to `_D2X_RT_CreateBitmapFromWIC`
+  (or `_WIC_ExportPixels` gives premultiplied pixels to `_D2X_RT_CreateBitmapFromMemory`),
+  `_DW_Ptr` gives a raw `IDWriteTextFormat *` to `_D2X_RT_DrawText` and a raw
+  `IDWriteTextLayout *` to `_D2X_RT_DrawTextLayout`.
 - `GfxEx` is the only layer that includes several families: it ships pinned copies in
   its `lib\` folder (`lib\IWICImaging.au3`, `lib\D2DEx.au3`, `lib\DWriteEx.au3`), so a
   user can depend on GfxEx alone.
@@ -39,7 +41,8 @@ repository and stays autonomous.
    Each one is self-contained; install them in any order.
 3. **Updating a family inside GfxEx.** Copy the new `<Family>.au3` over
    `GfxEx\lib\<Family>.au3`, then re-run `GfxEx\tests\T81_GfxEx.au3` on x86 and x64.
-   The versions pinned by GfxEx 1.0.0 are listed in its README.
+   The versions pinned by GfxEx 1.1.0 (IWICImaging 0.7.0, D2DEx 1.1.0, DWriteEx 1.1.0)
+   are listed in its README.
 
 ## Composition example
 
@@ -128,10 +131,13 @@ If $iHr = 0 And $iLit > 200 Then Exit 0
 Exit 1
 ```
 
-Images join the same target: `_WIC_ExportPixels($hWic, "PBGRA32")` returns a buffer in
-premultiplied BGRA order that `_D2X_RT_CreateBitmapFromMemory($hRT, $iW, $iH, $tPix)`
-accepts directly, then `_D2X_RT_DrawBitmap` blends it on the DC target (see how
-`GfxEx.au3` does it internally).
+Images join the same target natively: convert the WIC handle to one premultiplied
+source (`_WIC_Convert($hWic, "PBGRA32")`), give its raw pointer (`_WIC_Ptr`) to
+`_D2X_RT_CreateBitmapFromWIC($hRT, $pSource, 1)`, then `_D2X_RT_DrawBitmap` blends it
+on the DC target - no pixel copy through AutoIt (this is how `GfxEx.au3` does it
+internally). The memory path still exists: `_WIC_ExportPixels($hWic, "PBGRA32")`
+returns a buffer that `_D2X_RT_CreateBitmapFromMemory($hRT, $iW, $iH, $tPix)` accepts
+directly.
 
 ## What every repository guarantees
 
@@ -157,10 +163,10 @@ non-zero exit code.
 
 | Repository | Self-test | Checks (x86 and x64) |
 | --- | --- | --- |
-| IWICImaging | `tests\IWIC_SelfTest.au3` | 90 |
-| D2DEx | `tests\T80_D2DEx.au3` | 61 |
-| DWriteEx | `tests\T79_DWriteEx.au3` | 20 |
-| GfxEx | `tests\T81_GfxEx.au3` | 104 |
+| IWICImaging | `tests\IWIC_SelfTest.au3` | 98 |
+| D2DEx | `tests\T80_D2DEx.au3` | 68 |
+| DWriteEx | `tests\T79_DWriteEx.au3` | 26 |
+| GfxEx | `tests\T81_GfxEx.au3` | 114 |
 
 Run one locally:
 
@@ -170,13 +176,17 @@ Run one locally:
 
 ## Known limits and next steps
 
-- WIC `_WIC_EnumComponents` is still under investigation (x86 crash, x64 empty list).
-- DWriteEx font family names: the wrapper is not shipped yet.
-- GfxEx creates and releases a text format per `_Gfx_Text` call (no cache yet), and
-  its transparent saves target PNG/BMP/TIFF (JPEG has no alpha).
-- Direct2D radial gradient brushes and a saved drawing state are not covered yet
-  (linear gradient brushes are tested on the pixels).
-- Next candidates: `_D2X_RT_DrawTextLayout`, native WIC-to-D2D bitmap interop, a
+- GfxEx caches up to 16 DirectWrite text formats (family / size / weight / alignment,
+  oldest evicted when full, released on `_Gfx_Shutdown`); it does not cache Direct2D
+  bitmaps for `_Gfx_ImageHandle` (created and released per call). Its transparent saves
+  target PNG/BMP/TIFF (JPEG has no alpha).
+- WIC `IWICBitmapCodecInfo` details (file extensions, MIME types, colour management
+  flags), Direct2D saved drawing state (`ID2D1DrawingStateBlock`), effects and geometry
+  transforms are not covered yet.
+- `_D2X_RT_CreateBitmapFromWIC` with the default properties expects a premultiplied
+  PBGRA32 source; with properties NULL (`-1`) it only accepts pixel formats Direct2D
+  knows (a straight BGRA32 source is refused, not crashed).
+- Next candidates: a saved drawing state, Direct2D effects, a bitmap cache in GfxEx, a
   shared COM helper if the duplication between families becomes painful (it would be
   copied inside each repository, never included from outside).
 
