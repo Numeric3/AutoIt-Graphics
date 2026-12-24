@@ -16,7 +16,7 @@ repository and stays autonomous.
 | [IWICImaging](https://github.com/Numeric3/IWICImaging) | Images: decode, encode, transform, pixels, metadata, installed components | 0.7.0 | 47 | nothing |
 | [D2DEx](https://github.com/Numeric3/D2DEx) | Drawing: factories, HWND/DC targets, brushes (solid, linear and radial gradients), geometry, bitmaps (memory and WIC), text layouts, layers, matrices | 1.1.0 | 60 | nothing |
 | [DWriteEx](https://github.com/Numeric3/DWriteEx) | Text: font collection and family names, text formats, layouts, metrics | 1.1.0 | 17 | nothing |
-| [GfxEx](https://github.com/Numeric3/GfxEx) | Facade: canvases, shapes, text, images, save, in a few calls | 1.1.0 | 25 | pins the three in `lib\` |
+| [GfxEx](https://github.com/Numeric3/GfxEx) | Facade: canvases, shapes, text, images, save, in a few calls | 1.2.0 | 25 | pins the three in `lib\` |
 
     IWICImaging (images)   D2DEx (drawing)   DWriteEx (text)
                   \              |              /
@@ -41,7 +41,7 @@ repository and stays autonomous.
    Each one is self-contained; install them in any order.
 3. **Updating a family inside GfxEx.** Copy the new `<Family>.au3` over
    `GfxEx\lib\<Family>.au3`, then re-run `GfxEx\tests\T81_GfxEx.au3` on x86 and x64.
-   The versions pinned by GfxEx 1.1.0 (IWICImaging 0.7.0, D2DEx 1.1.0, DWriteEx 1.1.0)
+   The versions pinned by GfxEx 1.2.0 (IWICImaging 0.7.0, D2DEx 1.1.0, DWriteEx 1.1.0)
    are listed in its README.
 
 ## Composition example
